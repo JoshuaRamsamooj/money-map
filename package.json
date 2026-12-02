@@ -1,0 +1,14 @@
+{
+  "name": "moneymap",
+  "private": true,
+  "description": "MoneyMap: shared money management with virtual savings buckets",
+  "scripts": {
+    "install:all": "npm --prefix server install && npm --prefix app install",
+    "seed": "npm --prefix server run seed -- --reset",
+    "server": "npm --prefix server run dev",
+    "web": "npm --prefix app run web",
+    "mobile": "npm --prefix app start",
+    "test": "npm --prefix server test",
+    "typecheck": "npm --prefix server run typecheck && npm --prefix app run typecheck"
+  }
+}

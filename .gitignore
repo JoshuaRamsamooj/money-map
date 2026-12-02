@@ -1,0 +1,8 @@
+node_modules/
+server/data/
+app/.expo/
+app/dist/
+app/ios/
+app/android/
+*.log
+.DS_Store
