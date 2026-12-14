@@ -11,6 +11,7 @@ const NAV: { name: string; label: string; icon: IconName; iconActive: IconName; 
   { name: 'index', label: 'Home', icon: 'home-outline', iconActive: 'home', mobile: true },
   { name: 'accounts', label: 'Accounts', icon: 'wallet-outline', iconActive: 'wallet', mobile: true },
   { name: 'buckets', label: 'Buckets', icon: 'albums-outline', iconActive: 'albums', mobile: true },
+  { name: 'budgets', label: 'Budgets', icon: 'pie-chart-outline', iconActive: 'pie-chart', mobile: true },
   { name: 'activity', label: 'Activity', icon: 'receipt-outline', iconActive: 'receipt', mobile: true },
   { name: 'cashflow', label: 'Cashflow', icon: 'bar-chart-outline', iconActive: 'bar-chart', mobile: true },
   { name: 'import', label: 'Import', icon: 'cloud-upload-outline', iconActive: 'cloud-upload', mobile: false },

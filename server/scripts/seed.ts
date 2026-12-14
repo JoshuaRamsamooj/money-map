@@ -1,6 +1,6 @@
 /**
- * Demo data: two partners sharing a household, four accounts, ~6 months of transactions and a
- * few buckets. Run with `npm run seed` (use --reset to wipe the database first).
+ * Demo data: two partners sharing a household, four accounts, ~6 months of transactions, a
+ * few buckets and budgets, and a couple of refunds. Run with `npm run seed` (use --reset to wipe the database first).
  *   demo@moneymap.app / password123    taylor@moneymap.app / password123
  */
 import fs from 'node:fs';
@@ -82,6 +82,13 @@ for (let d = new Date(start); d <= today; d.setUTCDate(d.getUTCDate() + 1)) {
   if (rand() < 0.03) cc.push({ date, description: pick(['SHOPPERS DRUG MART', 'DOWNTOWN DENTAL', 'GOODLIFE FITNESS']), amount: -between(1500, 15000) });
 }
 
+// A returned purchase (reconciled below) and a recent refund left for you to match.
+const daysAgo = (n: number) => iso(new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - n)));
+cc.push({ date: daysAgo(40), description: 'AMAZON.CA ORDER 702-1184', amount: -8999 });
+cc.push({ date: daysAgo(26), description: 'AMAZON.CA REFUND 702-1184', amount: 8999 });
+cc.push({ date: daysAgo(12), description: 'BEST BUY #0412', amount: -14999 });
+cc.push({ date: daysAgo(3), description: 'BEST BUY REFUND #0412', amount: 14999 });
+
 const ingest = (accountId: string, items: NormalizedTransaction[], endingBalance: number) =>
   ingestTransactions(db, { householdId, accountId, userId: demo, source: 'demo', filename: 'Demo data', items, endingBalance });
 ingest(chequing, chq, 642_315);
@@ -89,15 +96,35 @@ ingest(hisa, sav, 2_485_020);
 ingest(visa, cc, -138_455);
 setAccountBalance(db, tfsa, 1_820_000);
 
-const buckets = [
-  { name: 'Emergency Fund', icon: '🛟', color: '#10B981', target: 1_800_000, legs: [{ accountId: hisa, amount: 1_200_000 }] },
-  { name: 'New Car', icon: '🚗', color: '#6366F1', target: 1_500_000, date: `${today.getUTCFullYear() + 1}-06-01`, legs: [{ accountId: hisa, amount: 450_000 }, { accountId: chequing, amount: 150_000 }] },
-  { name: 'Japan Trip', icon: '🗾', color: '#F59E0B', target: 600_000, date: `${today.getUTCFullYear() + 1}-04-01`, legs: [{ accountId: hisa, amount: 220_000 }, { accountId: chequing, amount: 95_000 }] },
-  { name: 'Home Down Payment', icon: '🏡', color: '#0EA5E9', target: 6_000_000, legs: [{ accountId: tfsa, amount: 1_500_000 }, { accountId: hisa, amount: 300_000 }] },
+const txnId = (description: string) => get<{ id: string }>(db, 'SELECT id FROM transactions WHERE household_id = ? AND description = ?', householdId, description)!.id;
+run(db, 'UPDATE transactions SET refund_of = ? WHERE id = ?', txnId('AMAZON.CA ORDER 702-1184'), txnId('AMAZON.CA REFUND 702-1184'));
+
+const monthStart = `${iso(today).slice(0, 7)}-01`;
+const budgets: [string, string, string, number, string, string, string[]][] = [
+  ['Groceries', '🛒', '#10B981', 90_000, 'monthly', monthStart, ['Groceries']],
+  ['Eating out', '🍜', '#F59E0B', 45_000, 'monthly', monthStart, ['Dining']],
+  ['Shopping', '🛍️', '#EC4899', 30_000, 'monthly', monthStart, ['Shopping', 'Entertainment']],
+  ['Getting around', '🚌', '#6366F1', 8_000, 'biweekly', iso(start), ['Transport']],
+  ['Bills', '🏠', '#0EA5E9', 240_000, 'monthly', monthStart, ['Housing', 'Utilities']],
 ];
-buckets.forEach((b, i) => {
+budgets.forEach(([name, icon, color, amount, period, anchor, categories], i) =>
+  run(db, 'INSERT INTO budgets (id, household_id, name, icon, color, amount, period, anchor_date, categories, sort, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    newId(), householdId, name, icon, color, amount, period, anchor, JSON.stringify(categories), i, demo),
+);
+// Expected income: two paycheques each a month, for both partners.
+run(db, "INSERT INTO budgets (id, household_id, name, kind, icon, color, amount, period, anchor_date, sort, created_by) VALUES (?, ?, 'Paycheques', 'income', '💵', '#059669', 1100000, 'monthly', ?, ?, ?)",
+  newId(), householdId, monthStart, budgets.length, demo);
+
+const bucketSeeds = [
+  { name: 'Emergency Fund', icon: '🛟', color: '#10B981', share: 30, target: 1_800_000, legs: [{ accountId: hisa, amount: 1_200_000 }] },
+  { name: 'New Car', icon: '🚗', color: '#6366F1', share: 25, target: 1_500_000, date: `${today.getUTCFullYear() + 1}-06-01`, legs: [{ accountId: hisa, amount: 450_000 }, { accountId: chequing, amount: 150_000 }] },
+  { name: 'Japan Trip', icon: '🗾', color: '#F59E0B', share: 20, target: 600_000, date: `${today.getUTCFullYear() + 1}-04-01`, legs: [{ accountId: hisa, amount: 220_000 }, { accountId: chequing, amount: 95_000 }] },
+  { name: 'Home Down Payment', icon: '🏡', color: '#0EA5E9', share: 15, target: 6_000_000, legs: [{ accountId: tfsa, amount: 1_500_000 }, { accountId: hisa, amount: 300_000 }] },
+];
+bucketSeeds.forEach((b, i) => {
   const id = newId();
-  run(db, 'INSERT INTO buckets (id, household_id, name, icon, color, target_amount, target_date, sort) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', id, householdId, b.name, b.icon, b.color, b.target, b.date ?? null, i);
+  // leftover_share: % of each month's leftover the bucket gets when a month is closed (10% stays unassigned).
+  run(db, 'INSERT INTO buckets (id, household_id, name, icon, color, target_amount, target_date, leftover_share, sort) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', id, householdId, b.name, b.icon, b.color, b.target, b.date ?? null, b.share, i);
   const { state } = loadAllocation(db, householdId);
   const legs = planTransfer(state, { from: null, to: id, legs: b.legs });
   for (const l of legs) {

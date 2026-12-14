@@ -180,6 +180,33 @@ export function bucketRoutes(db: DB) {
     res.json(snapshot(u.householdId));
   });
 
+  /**
+   * How each month's leftover is split. Body: { shares: [{ bucketId, percent }] } with whole
+   * percents adding up to 100 at most; buckets not listed get 0. The rest stays Unassigned.
+   */
+  r.put('/leftover-shares', (req, res) => {
+    const u = currentUser(req);
+    const list = req.body?.shares;
+    if (!Array.isArray(list)) throw badRequest('shares must be an array');
+    const ids = new Set(all<{ id: string }>(db, 'SELECT id FROM buckets WHERE household_id = ?', u.householdId).map((b) => b.id));
+    const shares = new Map<string, number>();
+    for (const s of list) {
+      const id = String(s?.bucketId ?? '');
+      const pct = s?.percent;
+      if (!ids.has(id)) throw notFound('Bucket');
+      if (typeof pct !== 'number' || !Number.isInteger(pct) || pct < 0 || pct > 100) throw badRequest('Each share must be a whole percent from 0 to 100');
+      shares.set(id, pct);
+    }
+    const total = [...shares.values()].reduce((t, v) => t + v, 0);
+    if (total > 100) throw badRequest(`Shares add up to ${total}%; they can't be more than 100%`);
+    tx(db, () => {
+      run(db, 'UPDATE buckets SET leftover_share = 0 WHERE household_id = ?', u.householdId);
+      const upd = db.prepare('UPDATE buckets SET leftover_share = ? WHERE id = ?');
+      for (const [id, pct] of shares) upd.run(pct, id);
+    });
+    res.json(snapshot(u.householdId));
+  });
+
   // Change which account backs a bucket without changing its balance.
   r.post('/:id/rebalance', (req, res) => {
     const u = currentUser(req);

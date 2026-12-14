@@ -9,7 +9,7 @@ import { MoveMoneySheet } from '@/components/MoveMoneySheet';
 import { BucketFormSheet } from '@/components/BucketFormSheet';
 import { BucketRebalanceSheet } from '@/components/BucketRebalanceSheet';
 import { api } from '@/lib/api';
-import { useApiMutation, useBucket, useBuckets } from '@/lib/queries';
+import { useApiMutation, useBucket, useBuckets, useBudgets } from '@/lib/queries';
 import { accountColor, money, monthsUntil, relativeTime, shortDate } from '@/lib/format';
 import type { BucketHistoryItem } from '@/lib/types';
 import { colors, font, radius, space } from '@/theme';
@@ -18,6 +18,7 @@ export default function BucketDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const detail = useBucket(id);
   const all = useBuckets();
+  const budgets = useBudgets();
   const { isWide } = useResponsive();
   const [move, setMove] = useState<{ from: string | null; to: string | null; title: string } | null>(null);
   const [editing, setEditing] = useState(false);
@@ -37,6 +38,7 @@ export default function BucketDetail() {
   const remaining = b.targetAmount ? Math.max(b.targetAmount - b.balance, 0) : 0;
   const perMonth = remaining > 0 && months && months > 0 ? Math.ceil(remaining / months) : null;
   const others = data.buckets.filter((x) => x.id !== b.id);
+  const plannedLeftover = Math.max(budgets.data?.plan.surplus ?? 0, 0);
 
   const remove = () =>
     confirm(`Delete “${b.name}”?`, `${money(b.balance)} will go back to Unassigned. Your real accounts are not affected.`, async () => {
@@ -93,6 +95,14 @@ export default function BucketDetail() {
               {b.targetDate && <Meta icon="calendar-outline" text={`Target ${shortDate(b.targetDate)}${months !== null && months >= 0 ? ` · ${months} mo left` : ''}`} />}
               {perMonth && <Meta icon="trending-up-outline" text={`Save ${money(perMonth)}/mo to get there`} />}
               {!b.targetAmount && <Meta icon="flag-outline" text="No target set" />}
+              <Meta
+                icon="pie-chart-outline"
+                text={
+                  b.leftoverShare
+                    ? `Gets ${b.leftoverShare}% of each month's leftover${plannedLeftover > 0 ? ` (≈ ${money(Math.round((plannedLeftover * b.leftoverShare) / 100))}/mo)` : ''}`
+                    : 'No share of the monthly leftover'
+                }
+              />
             </View>
           </View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', padding: space.md }}>
@@ -178,6 +188,7 @@ const KIND: Record<BucketHistoryItem['kind'], { icon: IconName; color: string }>
   move: { icon: 'swap-horizontal', color: colors.primary },
   rebalance: { icon: 'git-compare-outline', color: colors.accent },
   adjust: { icon: 'alert-circle-outline', color: colors.danger },
+  close: { icon: 'calendar-outline', color: colors.success },
 };
 
 function HistoryRow({ item: h }: { item: BucketHistoryItem }) {
@@ -192,7 +203,9 @@ function HistoryRow({ item: h }: { item: BucketHistoryItem }) {
             : `Moved to ${h.counterparty ?? 'another bucket'}`
           : h.kind === 'rebalance'
             ? 'Changed backing accounts'
-            : 'Reduced to cover a shortfall';
+            : h.kind === 'close'
+              ? (h.note ?? 'Month closed')
+              : 'Reduced to cover a shortfall';
   const meta = KIND[h.kind];
   const legs = h.legs.map((l) => `${l.accountName} ${money(l.amount, { sign: h.kind === 'rebalance' })}`).join(' · ');
   return (
@@ -201,7 +214,7 @@ function HistoryRow({ item: h }: { item: BucketHistoryItem }) {
         <Ionicons name={meta.icon} size={18} color={meta.color} />
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <T variant="bodyStrong" numberOfLines={1}>{h.note && h.kind !== 'adjust' ? `${title} · ${h.note}` : title}</T>
+        <T variant="bodyStrong" numberOfLines={1}>{h.note && h.kind !== 'adjust' && h.kind !== 'close' ? `${title} · ${h.note}` : title}</T>
         <T variant="caption" numberOfLines={2} style={{ marginTop: 2 }}>
           {legs}
           {'\n'}

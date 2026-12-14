@@ -55,6 +55,8 @@ export interface BucketRow {
   color: string;
   target_amount: number | null;
   target_date: string | null;
+  /** % of each month's leftover this bucket receives. */
+  leftover_share: number;
   sort: number;
   created_at: string;
 }
@@ -113,6 +115,7 @@ export function serializeBucket(b: BucketRow, state: AllocationState) {
     color: b.color,
     targetAmount: b.target_amount,
     targetDate: b.target_date,
+    leftoverShare: b.leftover_share,
     balance,
     unbacked,
     allocations,

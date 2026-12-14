@@ -4,6 +4,7 @@ import { Banner, Button, Chip, IconBubble, Input, Money, MoneyInput, Segmented, 
 import { api } from '@/lib/api';
 import { categoryMeta, parseMoney, shortDate, todayIso } from '@/lib/format';
 import { useAccounts, useApiMutation, useCategories } from '@/lib/queries';
+import { RefundSection } from './RefundMatch';
 import type { Transaction } from '@/lib/types';
 import { colors, radius, space } from '@/theme';
 
@@ -131,7 +132,9 @@ export function TransactionSheet({
           <T variant="label" style={{ marginBottom: space.sm }}>Category</T>
           <CategoryPicker value={category} onChange={(c) => setCategory(c)} categories={categories} />
 
-          <Input label="Notes" value={notes} onChangeText={setNotes} placeholder="Add a note" style={{ marginTop: space.xl }} />
+          <Input label="Notes" value={notes} onChangeText={setNotes} placeholder="Add a note" style={{ marginTop: space.xl, marginBottom: 0 }} />
+          {/* Linking changes the category on the server, so close rather than risk saving a stale one. */}
+          <RefundSection txn={txn} onChanged={onClose} />
         </>
       ) : (
         <>

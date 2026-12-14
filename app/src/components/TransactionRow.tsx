@@ -1,6 +1,6 @@
 import { Pressable, View } from 'react-native';
 import { IconBubble, Money, T, type IconName } from './ui';
-import { categoryMeta } from '@/lib/format';
+import { categoryMeta, money } from '@/lib/format';
 import type { Transaction } from '@/lib/types';
 import { colors, space } from '@/theme';
 
@@ -8,7 +8,14 @@ export function TransactionRow({ txn, onPress, showAccount = true }: { txn: Tran
   const meta = categoryMeta(txn.category);
   const isTransfer = txn.category === 'Transfer';
   const amountColor = isTransfer ? colors.textMuted : txn.amount > 0 ? colors.success : colors.text;
-  const subtitle = [txn.category, showAccount ? txn.accountName : null, txn.notes].filter(Boolean).join(' · ');
+  const refundNote = txn.refundOf
+    ? `Refund of ${txn.refundOf.description}`
+    : txn.refunded > 0
+      ? txn.refunded >= -txn.amount
+        ? 'Refunded'
+        : `${money(txn.refunded)} refunded`
+      : null;
+  const subtitle = [refundNote ?? txn.category, showAccount ? txn.accountName : null, txn.notes].filter(Boolean).join(' · ');
   return (
     <Pressable
       onPress={onPress}

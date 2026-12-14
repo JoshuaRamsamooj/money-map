@@ -23,6 +23,7 @@ import {
 import { MoveMoneySheet } from '@/components/MoveMoneySheet';
 import { BucketFormSheet } from '@/components/BucketFormSheet';
 import { ShortfallSheet } from '@/components/ShortfallSheet';
+import { LeftoverSharesSheet } from '@/components/LeftoverSharesSheet';
 import { useBuckets } from '@/lib/queries';
 import { accountColor, money, monthsUntil, shortDate } from '@/lib/format';
 import type { Account, Bucket, BucketsResponse } from '@/lib/types';
@@ -34,6 +35,7 @@ export default function BucketsScreen() {
   const [move, setMove] = useState<{ from: string | null; to?: string | null } | null>(null);
   const [creating, setCreating] = useState(false);
   const [fixing, setFixing] = useState<string | null>(null);
+  const [sharing, setSharing] = useState(false);
 
   if (q.isLoading) return <Screen title="Buckets"><Loading /></Screen>;
   if (q.error || !q.data) return <Screen title="Buckets"><ErrorView error={q.error} onRetry={q.refetch} /></Screen>;
@@ -49,6 +51,7 @@ export default function BucketsScreen() {
       refreshing={q.isRefetching}
       actions={
         <>
+          {data.buckets.length > 0 && <Button title={isWide ? 'Leftover plan' : 'Plan'} icon="pie-chart-outline" variant="secondary" onPress={() => setSharing(true)} />}
           {isWide && data.buckets.length > 0 && <Button title="Move money" icon="swap-horizontal" variant="secondary" onPress={() => setMove({ from: null })} />}
           <Button title={isWide ? 'New bucket' : 'New'} icon="add" onPress={() => setCreating(true)} />
         </>
@@ -119,6 +122,7 @@ export default function BucketsScreen() {
       {move && <MoveMoneySheet visible onClose={() => setMove(null)} data={data} from={move.from} to={move.to} />}
       <BucketFormSheet visible={creating} onClose={() => setCreating(false)} unassigned={data.totals.unassigned} />
       <ShortfallSheet visible={!!fixing} onClose={() => setFixing(null)} data={data} accountId={fixing} />
+      <LeftoverSharesSheet visible={sharing} onClose={() => setSharing(false)} />
     </Screen>
   );
 }
@@ -211,6 +215,7 @@ function BucketCard({ bucket: b, accounts, onAdd }: { bucket: Bucket; accounts: 
           <T variant="h3" numberOfLines={1}>{b.name}</T>
           <T variant="caption" numberOfLines={1}>
             {b.targetDate ? `By ${shortDate(b.targetDate)}` : b.targetAmount ? `Goal ${money(b.targetAmount, { whole: true })}` : 'No target'}
+            {b.leftoverShare ? ` · ${b.leftoverShare}% of leftover` : ''}
           </T>
         </View>
         <Pressable onPress={onAdd} hitSlop={8} style={({ hovered }: any) => ({ width: 34, height: 34, borderRadius: 17, backgroundColor: hovered ? `${b.color}33` : `${b.color}1F`, alignItems: 'center', justifyContent: 'center' })} accessibilityLabel={`Add money to ${b.name}`}>

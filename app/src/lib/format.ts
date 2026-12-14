@@ -1,4 +1,4 @@
-import type { AccountType } from './types';
+import type { AccountType, BudgetPeriod } from './types';
 
 const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const currencyWhole = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 0, maximumFractionDigits: 0 });
@@ -116,4 +116,49 @@ export function accountColor(a: { id: string; color: string | null; type: string
   let h = 0;
   for (const ch of a.id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return palette[h % palette.length];
+}
+
+export const BUDGET_PERIODS: { value: BudgetPeriod; label: string; short: string; noun: string }[] = [
+  { value: 'weekly', label: 'Weekly', short: 'Week', noun: 'week' },
+  { value: 'biweekly', label: 'Every 2 weeks', short: '2 wks', noun: '2 weeks' },
+  { value: 'monthly', label: 'Monthly', short: 'Month', noun: 'month' },
+  { value: 'quarterly', label: 'Quarterly', short: 'Quarter', noun: 'quarter' },
+  { value: 'yearly', label: 'Yearly', short: 'Year', noun: 'year' },
+];
+export const periodMeta = (p: BudgetPeriod) => BUDGET_PERIODS.find((x) => x.value === p) ?? BUDGET_PERIODS[2];
+
+/** "Nov 1 – 30", "Nov 24 – Dec 7", "Dec 15, 2026 – Jan 14, 2027". */
+export function dateRange(start: string, end: string): string {
+  const [sy, sm, sd] = start.split('-').map(Number);
+  const [ey, em, ed] = end.split('-').map(Number);
+  const nowY = new Date().getFullYear();
+  if (sy !== ey) return `${MONTHS[sm - 1]} ${sd}, ${sy} – ${MONTHS[em - 1]} ${ed}, ${ey}`;
+  const year = sy !== nowY ? `, ${sy}` : '';
+  if (sm === em) return `${MONTHS[sm - 1]} ${sd} – ${ed}${year}`;
+  return `${MONTHS[sm - 1]} ${sd} – ${MONTHS[em - 1]} ${ed}${year}`;
+}
+
+/** Where a new budget's periods start by default: this week's Monday, or the start of this month / quarter / year. */
+export function defaultAnchor(period: BudgetPeriod, today = new Date()): string {
+  const y = today.getFullYear();
+  const m = today.getMonth();
+  if (period === 'weekly' || period === 'biweekly') {
+    const d = new Date(y, m, today.getDate() - ((today.getDay() + 6) % 7));
+    return toIso(d);
+  }
+  if (period === 'monthly') return toIso(new Date(y, m, 1));
+  if (period === 'quarterly') return toIso(new Date(y, m - (m % 3), 1));
+  return toIso(new Date(y, 0, 1));
+}
+
+export const currentMonth = () => todayIso().slice(0, 7);
+/** "2026-11" shifted by n months. */
+export function shiftMonth(month: string, n: number): string {
+  const [y, m] = month.split('-').map(Number);
+  const d = new Date(y, m - 1 + n, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+export function monthEnd(month: string): string {
+  const [y, m] = month.split('-').map(Number);
+  return toIso(new Date(y, m, 0));
 }

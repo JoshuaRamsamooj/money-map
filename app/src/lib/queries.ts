@@ -6,11 +6,20 @@ import type {
   BucketHistoryItem,
   Bucket,
   BucketsResponse,
+  Budget,
+  BudgetDetail,
+  BudgetPlan,
+  LeftoverPlan,
+  MonthPreview,
+  MonthsResponse,
   Cashflow,
   ImportRecord,
   Profile,
+  RefundCandidate,
   Transaction,
+  UnmatchedRefund,
 } from './types';
+import { todayIso } from './format';
 
 export const useMe = () => useQuery({ queryKey: ['me'], queryFn: () => api<Profile>('/me') });
 export const useAccounts = () => useQuery({ queryKey: ['accounts'], queryFn: () => api<AccountsResponse>('/accounts') });
@@ -21,6 +30,32 @@ export const useBucket = (id: string) =>
 export const useImports = () => useQuery({ queryKey: ['imports'], queryFn: () => api<{ imports: ImportRecord[] }>('/imports') });
 export const useCategories = () =>
   useQuery({ queryKey: ['categories'], queryFn: () => api<{ categories: string[] }>('/transactions/categories'), staleTime: Infinity });
+
+// Budgets are evaluated against the device's local date, not the server's.
+export const useBudgets = () =>
+  useQuery({ queryKey: ['budgets'], queryFn: () => api<{ today: string; budgets: Budget[]; plan: BudgetPlan; leftoverPlan: LeftoverPlan }>(`/budgets?date=${todayIso()}`) });
+/** One budget for one period. Pass `at` (YYYY-MM-DD) instead of an offset to open the period containing that date. */
+export const useBudget = (id: string, offset: number | null, at?: string) =>
+  useQuery({
+    queryKey: ['budgets', id, offset ?? `at:${at}`],
+    queryFn: () => api<BudgetDetail>(`/budgets/${id}?${offset === null && at ? `at=${at}` : `offset=${offset ?? 0}`}&date=${todayIso()}`),
+    placeholderData: keepPreviousData,
+  });
+export const useMonths = () => useQuery({ queryKey: ['months'], queryFn: () => api<MonthsResponse>(`/budgets/months?date=${todayIso()}`) });
+export const useMonthPreview = (month: string | null) =>
+  useQuery({
+    queryKey: ['months', month],
+    queryFn: () => api<MonthPreview>(`/budgets/months/${month}?date=${todayIso()}`),
+    enabled: !!month,
+  });
+export const useUnmatchedRefunds = () =>
+  useQuery({ queryKey: ['unmatched-refunds'], queryFn: () => api<{ refunds: UnmatchedRefund[] }>('/transactions/unmatched-refunds') });
+export const useRefundCandidates = (transactionId: string | undefined) =>
+  useQuery({
+    queryKey: ['refund-candidates', transactionId],
+    queryFn: () => api<{ candidates: RefundCandidate[] }>(`/transactions/${transactionId}/refund-candidates`),
+    enabled: !!transactionId,
+  });
 
 export interface TxnFilter {
   accountId?: string;

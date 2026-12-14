@@ -10,6 +10,7 @@ import { transactionRoutes } from './routes/transactions.js';
 import { importRoutes, ingestRoutes } from './routes/imports.js';
 import { bucketRoutes } from './routes/buckets.js';
 import { insightRoutes } from './routes/insights.js';
+import { budgetRoutes } from './routes/budgets.js';
 
 export function createApp(db: DB) {
   const app = express();
@@ -32,6 +33,7 @@ export function createApp(db: DB) {
   authed.use('/ingest', ingestRoutes(db));
   authed.use('/buckets', bucketRoutes(db));
   authed.use('/insights', insightRoutes(db));
+  authed.use('/budgets', budgetRoutes(db));
   app.use('/api', authed);
 
   app.use((_req, _res, next) => next(new HttpError(404, 'Not found')));

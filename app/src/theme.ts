@@ -59,3 +59,5 @@ export const shadow = Platform.select({
 export const swatches = ['#4F46E5', '#7C3AED', '#EC4899', '#F43F5E', '#F59E0B', '#10B981', '#0EA5E9', '#14B8A6', '#64748B'];
 
 export const bucketEmojis = ['💰', '🛟', '🚗', '🏡', '✈️', '🗾', '🎓', '💍', '👶', '🐶', '🎁', '🏖️', '💻', '🩺', '🎸', '🛠️'];
+
+export const budgetEmojis = ['🧾', '💵', '💼', '🛒', '🍜', '☕', '🛍️', '🚌', '⛽', '🎬', '🎁', '💊', '🏠', '💡', '📱', '✈️', '🐶', '👶'];

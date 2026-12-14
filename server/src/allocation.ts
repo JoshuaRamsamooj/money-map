@@ -248,7 +248,7 @@ export function planShortfallFix(
   return { entries };
 }
 
-function defaultFmt(cents: number) {
+export function defaultFmt(cents: number) {
   const sign = cents < 0 ? '-' : '';
   return `${sign}$${(Math.abs(cents) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }

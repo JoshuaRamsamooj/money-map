@@ -73,6 +73,8 @@ CREATE TABLE IF NOT EXISTS transactions (
   external_id TEXT,
   fingerprint TEXT NOT NULL,
   import_id TEXT REFERENCES imports(id) ON DELETE SET NULL,
+  -- Set on a refund (money in): the purchase it reverses. See budgets.ts. Added by migrate() on old databases.
+  refund_of TEXT REFERENCES transactions(id) ON DELETE SET NULL,
   created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   UNIQUE (account_id, fingerprint)
@@ -89,6 +91,7 @@ CREATE TABLE IF NOT EXISTS buckets (
   color TEXT NOT NULL DEFAULT '#6366F1',
   target_amount INTEGER,       -- cents, optional
   target_date TEXT,            -- YYYY-MM-DD, optional
+  leftover_share INTEGER NOT NULL DEFAULT 0, -- % of each month's leftover this bucket receives. Added by migrate() on old databases.
   sort INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -109,6 +112,58 @@ CREATE TABLE IF NOT EXISTS bucket_entries (
 );
 CREATE INDEX IF NOT EXISTS idx_entries_bucket ON bucket_entries(bucket_id);
 CREATE INDEX IF NOT EXISTS idx_entries_household ON bucket_entries(household_id);
+
+-- Spending limits per recurring period. Periods line up with anchor_date (see budgets.ts).
+CREATE TABLE IF NOT EXISTS budgets (
+  id TEXT PRIMARY KEY,
+  household_id TEXT NOT NULL REFERENCES households(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'expense', -- expense (a spending limit) | income (expected earnings). Added by migrate() on old databases.
+  icon TEXT NOT NULL DEFAULT '🧾',
+  color TEXT NOT NULL DEFAULT '#4F46E5',
+  amount INTEGER NOT NULL,     -- cents per period: the limit, or the income expected
+  period TEXT NOT NULL,        -- weekly | biweekly | monthly | quarterly | yearly
+  anchor_date TEXT NOT NULL,   -- YYYY-MM-DD, the first day of any one period
+  categories TEXT NOT NULL DEFAULT '[]', -- JSON array of category names; empty = all spending
+  sort INTEGER NOT NULL DEFAULT 0,
+  created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_budgets_household ON budgets(household_id);
+
+-- What a budget's terms were over time, so past months show the budget that applied then.
+-- A budget's terms on a date = the latest version effective on or before it; before the first
+-- version, the first version; with no versions at all, the budgets row itself.
+CREATE TABLE IF NOT EXISTS budget_versions (
+  id TEXT PRIMARY KEY,
+  budget_id TEXT NOT NULL REFERENCES budgets(id) ON DELETE CASCADE,
+  effective_from TEXT NOT NULL,    -- YYYY-MM-DD; '0001-01-01' = from the start
+  kind TEXT NOT NULL,
+  amount INTEGER NOT NULL,
+  period TEXT NOT NULL,
+  anchor_date TEXT NOT NULL,
+  categories TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (budget_id, effective_from)
+);
+
+-- A closed month: its actual leftover was split into buckets (see monthClose.ts).
+CREATE TABLE IF NOT EXISTS month_closes (
+  id TEXT PRIMARY KEY,
+  household_id TEXT NOT NULL REFERENCES households(id) ON DELETE CASCADE,
+  month TEXT NOT NULL,             -- YYYY-MM
+  income INTEGER NOT NULL,         -- received
+  spending INTEGER NOT NULL,       -- net of refunds
+  planned_income INTEGER NOT NULL,
+  planned_spending INTEGER,        -- NULL when there were no spending budgets
+  leftover INTEGER NOT NULL,       -- income - spending
+  overspend INTEGER NOT NULL,
+  moves TEXT NOT NULL DEFAULT '[]',        -- JSON [{bucketId, name, amount}], the net change booked per bucket
+  transfer_ids TEXT NOT NULL DEFAULT '[]', -- JSON, the bucket_entries transfers it booked (for undo)
+  created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (household_id, month)
+);
 `;
 
 export function openDb(file = process.env.DB_FILE ?? path.join(process.cwd(), 'data', 'moneymap.db')): DB {
@@ -136,6 +191,14 @@ export function migrate(db: DB) {
       }
     });
   }
+  if (!cols.some((c) => c.name === 'refund_of')) {
+    db.exec('ALTER TABLE transactions ADD COLUMN refund_of TEXT REFERENCES transactions(id) ON DELETE SET NULL');
+  }
+  db.exec('CREATE INDEX IF NOT EXISTS idx_txn_refund_of ON transactions(refund_of)');
+  const budgetCols = db.prepare('PRAGMA table_info(budgets)').all() as { name: string }[];
+  if (!budgetCols.some((c) => c.name === 'kind')) db.exec("ALTER TABLE budgets ADD COLUMN kind TEXT NOT NULL DEFAULT 'expense'");
+  const bucketCols = db.prepare('PRAGMA table_info(buckets)').all() as { name: string }[];
+  if (!bucketCols.some((c) => c.name === 'leftover_share')) db.exec('ALTER TABLE buckets ADD COLUMN leftover_share INTEGER NOT NULL DEFAULT 0');
 }
 
 /**
